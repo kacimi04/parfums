@@ -76,9 +76,11 @@ pipeline {
                 }
             }
             steps {
+
                 sh '''
                     mkdir -p ./packages
                     helm package ./kubernetes/parfums --version "$CHART_VERSION" --destination ./packages
+                    ls ./packages
                 '''
             }
         }
