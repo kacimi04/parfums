@@ -67,19 +67,6 @@ pipeline {
             }
         }
 
-        stage('helm build') {
-            docker {
-                image 'alpine/helm:3.14.4'
-                args '--entrypoint= -u 0:0'
-            }
-            steps {
-              sh '''
-                    mkdir -p ./packages
-                    helm package ./kubernetes/parfums --version "$CHART_VERSION" --destination ./packages
-              '''
 
-
-}
-        }
     }
 }
