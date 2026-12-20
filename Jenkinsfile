@@ -23,6 +23,9 @@ pipeline {
                 }
             }
             steps {
+               sh '''
+                export revision=$BRANCH_NAME-$BUILD_NUMBER
+               '''
                 sh '''
             /kaniko/executor \
                 --context "$WORKSPACE" \
