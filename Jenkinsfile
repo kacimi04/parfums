@@ -4,6 +4,7 @@ pipeline {
     environment {
         IMAGE_NAME = 'registry.gitlab.com/kacimi04hamza/prfums'
         REVISION = "${env.BRANCH_NAME}-${env.BUILD_NUMBER}"
+        CHART_VERSION="${env.BRANCH_NAME}-${env.BUILD_NUMBER}"
     }
 
     stages {
