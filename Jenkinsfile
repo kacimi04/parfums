@@ -15,12 +15,20 @@ pipeline {
             }
         }
 
-        stage("build docker") {
+        stage('Build Docker') {
             agent {
-                docker 'gcr.io/kaniko-project/executor:v1.19.2-debug'
+                docker {
+                    image 'gcr.io/kaniko-project/executor:v1.19.2-debug'
+                    args '--entrypoint= -u 0:0'
+                }
             }
             steps {
-                sh '/kaniko/executor'
+                sh '''
+            /kaniko/executor \
+                --context "$WORKSPACE" \
+                --dockerfile "$WORKSPACE/Dockerfile" \
+                --no-push
+        '''
             }
         }
 
