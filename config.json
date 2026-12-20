@@ -1,6 +1,6 @@
 {
   "auths": {
-    "https://registry.gitlab.com": {
+    "registry.gitlab.com": {
       "auth": "xxxxxxxxxxxxxxx"
     }
   }
