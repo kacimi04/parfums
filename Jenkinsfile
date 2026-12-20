@@ -22,7 +22,7 @@ pipeline {
             agent {
                 docker {
                     image 'gcr.io/kaniko-project/executor:v1.19.2-debug'
-                    args '--entrypoint= -u 0:0 -v ./config.json:/kaniko/.docker/config.json:ro'
+                    args '--entrypoint= -u 0:0 '
                 }
             }
             steps {
