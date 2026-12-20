@@ -6,7 +6,7 @@ pipeline{
     docker { image 'maven:3.9.9-eclipse-temurin-21' }
 }
        steps{
-    mvn clean compile pakages
+      sh 'mvn clean compile pakages'
 }
 
       }
