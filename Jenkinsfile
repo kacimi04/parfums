@@ -23,10 +23,8 @@ pipeline {
                 }
             }
             steps {
-               sh '''
-                export revision=$BRANCH_NAME-$BUILD_NUMBER
-               '''
                 sh '''
+            REVISION="${BRANCH_NAME}-${BUILD_NUMBER}"
             /kaniko/executor \
                 --context "$WORKSPACE" \
                 --dockerfile "$WORKSPACE/Dockerfile" \
