@@ -1,54 +1,83 @@
 pipeline {
     agent none
+
+    environment {
+    IMAGE_NAME = 'registry.gitlab.com/kacimi04/parfums'
+    REVISION = "${env.BRANCH_NAME}-${env.BUILD_NUMBER}"
+}
+
+    stages {
+
+    stage('Build') {
+    agent {
+    docker {
+    image 'maven:3.9.9-eclipse-temurin-21'
+}
+}
+
+    steps {
+    echo "Building version: ${env.REVISION}"
+
+    sh '''
+                    mvn -B clean package -Drevision="$REVISION"
+                '''
+}
+}
+
+    stage('Build Docker') {
+    agent {
+    docker {
+    image 'gcr.io/kaniko-project/executor:v1.19.2-debug'
+    args '--entrypoint= -u 0:0'
+}
+}
+
     environment {
     REGISTRY_CREDS = credentials('gitlab-registry')
 }
 
-    stages {
-        stage("build") {
-            agent {
-                docker {
-                    image 'maven:3.9.9-eclipse-temurin-21'
-                }
-            }
-            steps {
-                sh '''
-                    mvn clean package
-                '''
-            }
-        }
+    steps {
+    sh '''
+                    echo "Branch: $BRANCH_NAME"
+                    echo "Build: $BUILD_NUMBER"
+                    echo "Revision: $REVISION"
 
-        stage('Build Docker') {
-            agent {
-                docker {
-                    image 'gcr.io/kaniko-project/executor:v1.19.2-debug'
-                    args '--entrypoint= -u 0:0 '
-                }
-            }
-            steps {
-                sh '''
-                echo "Branch: $BRANCH_NAME"
-                echo "Build: $BUILD_NUMBER"
+                    set +x
+                    umask 077
 
-                REVISION="${BRANCH_NAME}-${BUILD_NUMBER}"
+                    test -n "$REGISTRY_CREDS_USR"
+                    test -n "$REGISTRY_CREDS_PSW"
 
-                echo "Jenkins revision: [$REVISION]"
-                AUTH=$(printf '%s' "$REGISTRY_CREDS" | base64 | tr -d '\n')
-                sed "s|xxxxxxxxxxxxxxx|${AUTH}|g" \
-                  config.json > /kaniko/.docker/config.json
+                    AUTH=$(printf '%s:%s' \
+                        "$REGISTRY_CREDS_USR" \
+                        "$REGISTRY_CREDS_PSW" \
+                        | base64 | tr -d '\\n')
+
+                    mkdir -p /kaniko/.docker
+
+                    trap 'rm -f /kaniko/.docker/config.json' EXIT
+
+                    sed "s|xxxxxxxxxxxxxxx|${AUTH}|g" \
+                        "$WORKSPACE/config.json" \
+                        > /kaniko/.docker/config.json
+
+                    export DOCKER_CONFIG=/kaniko/.docker
+
                     /kaniko/executor \
-                     --context "$WORKSPACE" \
-                     --dockerfile "$WORKSPACE/Dockerfile" \
-                 --build-arg "REVISION=$REVISION" \
-                 --destination "registry.gitlab.com/kacimi04/parfums:$REVISION"
-'''
-            }
-        }
+                        --context "$WORKSPACE" \
+                        --dockerfile "$WORKSPACE/Dockerfile" \
+                        --build-arg "REVISION=$REVISION" \
+                        --destination "$IMAGE_NAME:$REVISION"
+                '''
+}
+}
 
-        stage("deploy") {
-            steps {
-                echo "deploy"
-            }
-        }
-    }
+    stage('Deploy') {
+    agent any
+
+    steps {
+    echo "Deploy ${env.IMAGE_NAME}:${env.REVISION}"
+}
+}
+}
 }
