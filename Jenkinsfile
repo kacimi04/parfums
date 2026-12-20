@@ -40,6 +40,7 @@ pipeline {
                      --context "$WORKSPACE" \
                      --dockerfile "$WORKSPACE/Dockerfile" \
                  --build-arg "REVISION=$REVISION" \
+                 --destination "registry.gitlab.com/namespace/parfums:$REVISION"
 '''
             }
         }
