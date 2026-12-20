@@ -1,12 +1,12 @@
 pipeline{
- agent {
-    docker { image 'maven:4.0.0-rc-7-amazoncorretto-25-debian' }
-}
-
-    stages{
+    agent none
+      stages{
       stage("build"){
+    agent {
+    docker { image 'maven:3.9.9-eclipse-temurin-21' }
+}
        steps{
-    echo "build"
+    mvn clean compile pakages
 }
 
       }
