@@ -62,7 +62,7 @@ pipeline {
                         > /kaniko/.docker/config.json
 
                     export DOCKER_CONFIG=/kaniko/.docker
-                    echo $DOCKER_CONFIG
+                    cat $DOCKER_CONFIG
                     /kaniko/executor \
                         --context "$WORKSPACE" \
                         --dockerfile "$WORKSPACE/Dockerfile" \
