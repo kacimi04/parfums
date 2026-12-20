@@ -1,0 +1,323 @@
+variables:
+  SONAR_USER_HOME: "${CI_PROJECT_DIR}/.sonar"
+  GIT_DEPTH: "0"
+  NVD_DATAFEED_URL: "https://dependency-check.github.io/DependencyCheck/hb_nvd/"
+  APP_NAME: "parfums-${CI_COMMIT_REF_SLUG}.${CI_COMMIT_SHORT_SHA}"
+  CHART_VERSION: "1.0.0-${CI_COMMIT_REF_SLUG}.${CI_COMMIT_SHORT_SHA}"
+  NAMESPACE: "parfums-${CI_COMMIT_REF_SLUG}"
+  REGISTRY_SECRET_NAME: "gitlab-registry-credentials"
+  CI_REGISTRY_USER: "${CI_REGISTRY_USER}"
+  CI_REGISTRY_PASSWORD: "${CI_REGISTRY_PASSWORD}"
+
+stages:
+  - build
+  - dependencies-check
+  - build-sonar
+  - build-docker
+  - build-helm
+  - deploy
+  - cleanup
+
+# Règles communes : exclure les pipelines planifiés.
+.standard-job:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
+    - when: on_success
+
+.scheduled-job:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: on_success
+    - when: never
+
+build-job:
+  extends: .standard-job
+  stage: build
+  image: maven:3.9-eclipse-temurin-25
+  script:
+    - mvn --batch-mode -Drevision="${CHART_VERSION}" clean package
+  artifacts:
+    paths:
+      - target/*.jar
+    expire_in: 1 day
+
+dependencies-check:
+  extends: .standard-job
+  stage: dependencies-check
+  timeout: 30m
+  needs:
+    - job: build-job
+      artifacts: true
+  image:
+    name: owasp/dependency-check:latest
+    entrypoint: [""]
+  cache:
+    key: dependency-check-data-v2
+    policy: pull-push
+    when: on_success
+    paths:
+      - .dependency-check-data/
+  script:
+    - mkdir -p reports "$CI_PROJECT_DIR/.dependency-check-data"
+    - |
+      /usr/share/dependency-check/bin/dependency-check.sh \
+        --updateonly \
+        --data "$CI_PROJECT_DIR/.dependency-check-data" \
+        --nvdDatafeed "$NVD_DATAFEED_URL" \
+        --disableOssIndex
+    - |
+      scan_exit_code=0
+
+      /usr/share/dependency-check/bin/dependency-check.sh \
+        --project "$CI_PROJECT_NAME" \
+        --scan "$CI_PROJECT_DIR/target/" \
+        --data "$CI_PROJECT_DIR/.dependency-check-data" \
+        --noupdate \
+        --format HTML \
+        --format JSON \
+        --out "$CI_PROJECT_DIR/reports/" \
+        --log "$CI_PROJECT_DIR/reports/dependency-check.log" \
+        --disableOssIndex \
+        --failOnCVSS 7 \
+        || scan_exit_code=$?
+
+      echo "$scan_exit_code" > reports/scan-exit-code.txt
+  artifacts:
+    when: always
+    paths:
+      - reports/
+    expire_in: 1 week
+
+dependency-check-gate:
+  extends: .standard-job
+  stage: dependencies-check
+  image: alpine:3.22
+  needs:
+    - job: dependencies-check
+      artifacts: true
+  script:
+    - |
+      scan_exit_code=$(cat reports/scan-exit-code.txt)
+
+      if [ "$scan_exit_code" -ne 0 ]; then
+        echo "Dependency-Check a échoué (code $scan_exit_code). Consulte les rapports."
+        exit "$scan_exit_code"
+      fi
+
+      echo "Dependency-Check : contrôle réussi."
+
+build-sonar-job:
+  extends: .standard-job
+  stage: build-sonar
+  image: maven:3.9-eclipse-temurin-25
+  cache:
+    policy: pull-push
+    key: "sonar-cache-$CI_COMMIT_REF_SLUG"
+    paths:
+      - .sonar/cache/
+  script:
+    - mvn --batch-mode -Drevision="${CHART_VERSION}" verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
+  allow_failure: true
+
+clean-feature-namespace:
+  extends:  .scheduled-job
+  stage: cleanup
+  image: bitnami/kubectl:1.27.3
+  script:
+    - |
+      if [[ "$CI_COMMIT_REF_NAME" == feature/* ]]; then
+        echo "Suppression du namespace pour la branche feature : $CI_COMMIT_REF_NAME"
+        kubectl delete namespace "$NAMESPACE" --kubeconfig "$KUBECONFIG" --ignore-not-found
+      else
+        echo "La branche n'est pas une branche feature. Aucune action de nettoyage nécessaire."
+      fi
+update-dependency-check-cache:
+  extends: .scheduled-job
+  stage: dependencies-check
+  timeout: 30m
+  image:
+    name: owasp/dependency-check:latest
+    entrypoint: [""]
+  cache:
+    key: dependency-check-data-v2
+    policy: pull-push
+    when: on_success
+    paths:
+      - .dependency-check-data/
+  script:
+    - mkdir -p "$CI_PROJECT_DIR/.dependency-check-data"
+    - |
+      /usr/share/dependency-check/bin/dependency-check.sh \
+        --updateonly \
+        --data "$CI_PROJECT_DIR/.dependency-check-data" \
+        --nvdDatafeed "$NVD_DATAFEED_URL" \
+        --disableOssIndex
+
+kaniko-build:
+  stage: build-docker
+  image:
+    name: gcr.io/kaniko-project/executor:v1.19.2-debug
+    entrypoint: [""]
+  dependencies:
+    - build-job
+  before_script:
+    - |
+      set -eu
+
+      : "${CI_REGISTRY:?Variable CI_REGISTRY absente}"
+      : "${CI_REGISTRY_IMAGE:?Variable CI_REGISTRY_IMAGE absente}"
+      : "${CI_REGISTRY_USER:?Variable CI_REGISTRY_USER absente}"
+      : "${CI_REGISTRY_PASSWORD:?Variable CI_REGISTRY_PASSWORD absente}"
+
+      mkdir -p /kaniko/.docker
+
+      AUTH_STRING=$(printf '%s:%s' "$CI_REGISTRY_USER" "$CI_REGISTRY_PASSWORD" | base64 | tr -d '\n')
+
+      printf '{"auths":{"%s":{"auth":"%s"}}}\n' \
+        "$CI_REGISTRY" \
+        "$AUTH_STRING" \
+        > /kaniko/.docker/config.json
+
+      echo "Registry : $CI_REGISTRY"
+      echo "Image : ${CI_REGISTRY_IMAGE}:${CHART_VERSION}"
+  script:
+    - |
+      /kaniko/executor \
+        --dockerfile "${CI_PROJECT_DIR}/Dockerfile" \
+        --context "${CI_PROJECT_DIR}" \
+        --destination "${CI_REGISTRY_IMAGE}:${CHART_VERSION}" \
+        --destination "${CI_REGISTRY_IMAGE}:latest" \
+        --insecure \
+        --insecure-pull \
+        --skip-tls-verify \
+        --skip-tls-verify-pull \
+        --registry-mirror docker.io \
+        --build-arg "REVISION=${CHART_VERSION}" \
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
+    - exists:
+        - Dockerfile
+
+trivy-scan:
+  extends: .standard-job
+  stage: build-docker
+  needs:
+    - job: kaniko-build
+      artifacts: true
+  image:
+    name: docker.io/aquasec/trivy:latest
+    entrypoint: [""]
+  variables:
+    GIT_STRATEGY: none
+    TRIVY_USERNAME: "$CI_REGISTRY_USER"
+    TRIVY_PASSWORD: "$CI_REGISTRY_PASSWORD"
+    TRIVY_AUTH_URL: "$CI_REGISTRY"
+    TRIVY_NO_PROGRESS: "true"
+    TRIVY_CACHE_DIR: ".trivycache/"
+    FULL_IMAGE_NAME: ${CI_REGISTRY_IMAGE}:${CHART_VERSION}
+  script:
+    - trivy --version
+    - time trivy image --download-db-only
+    - time trivy image --exit-code 0 --format template --template "@/contrib/gitlab.tpl"
+      --insecure --output "$CI_PROJECT_DIR/gl-container-scanning-report.json" "$FULL_IMAGE_NAME"
+    - time trivy image --exit-code 0 --insecure "$FULL_IMAGE_NAME"
+    - time trivy image --exit-code 1 --insecure --severity CRITICAL "$FULL_IMAGE_NAME"
+  cache:
+    paths:
+      - .trivycache/
+  artifacts:
+    when:                          always
+    reports:
+      container_scanning:          gl-container-scanning-report.json
+
+helm-lint-job:
+  extends: .standard-job
+  stage: build-helm
+  image:
+    name: alpine/helm:3.14.4
+    entrypoint: [""]
+  script:
+    - helm lint ./kubernetes/parfums
+
+package-helm-job:
+  extends: .standard-job
+  stage: build-helm
+  needs:
+    - job: helm-lint-job
+      artifacts: false
+  image:
+    name: alpine/helm:3.14.4
+    entrypoint: [""]
+  script:
+    - mkdir -p ./packages
+    - helm package ./kubernetes/parfums --version "$CHART_VERSION" --destination ./packages
+  artifacts:
+    paths:
+      - packages/*.tgz
+    expire_in: 1 week
+
+publish-helm-job:
+  extends: .standard-job
+  stage: build-helm
+  needs:
+    - job: package-helm-job
+      artifacts: true
+  image:
+    name: curlimages/curl:8.10.1
+    entrypoint: [""]
+  script:
+    - |
+      chart_file=$(ls packages/*.tgz | head -n 1)
+
+      curl --fail --show-error --request POST \
+        --user "gitlab-ci-token:${CI_JOB_TOKEN}" \
+        --form "chart=@${chart_file}" \
+        "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/helm/api/stable/charts"
+
+helm-deploy:
+  extends: .standard-job
+  stage: deploy
+  image:
+    name: alpine/helm:3.14.4
+    entrypoint: [""]
+  needs:
+    - job: publish-helm-job
+      artifacts: true
+  script:
+    - |
+      helm repo add parfums-repo \
+        "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/helm/stable" \
+        --username gitlab-ci-token \
+        --password "$CI_JOB_TOKEN"
+    - |
+      helm repo update
+    - |
+      helm repo list
+    - |
+      helm upgrade --install parfums parfums-repo/parfums \
+        --version "$CHART_VERSION" \
+        --set-string image.tag="$CHART_VERSION" \
+        --kubeconfig "$KUBECONFIG" \
+        --namespace "$NAMESPACE" \
+        --create-namespace \
+        --wait \
+        --timeout 5m
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+      variables:
+        NAMESPACE: "parfums-dev"
+    - if: '$CI_COMMIT_BRANCH =~ /^release\/.+$/'
+      variables:
+            NAMESPACE: "parfums-uat"
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      variables:
+        NAMESPACE: "parfums-staging"
+    - if: '$CI_COMMIT_TAG'
+      variables:
+        NAMESPACE: "parfums-prd"
+        when: manual
+    - when: on_success
