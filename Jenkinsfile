@@ -1,5 +1,8 @@
 pipeline {
     agent none
+    environment {
+    REGISTRY_CREDS = credentials('gitlab-registry')
+}
 
     stages {
         stage("build") {
@@ -19,7 +22,7 @@ pipeline {
             agent {
                 docker {
                     image 'gcr.io/kaniko-project/executor:v1.19.2-debug'
-                    args '--entrypoint= -u 0:0'
+                    args '--entrypoint= -u 0:0 -v ./config.json:/kaniko/.docker/config.json:ro'
                 }
             }
             steps {
@@ -30,12 +33,13 @@ pipeline {
                 REVISION="${BRANCH_NAME}-${BUILD_NUMBER}"
 
                 echo "Jenkins revision: [$REVISION]"
-
+                AUTH=$(printf '%s' "$REGISTRY_CREDS" | base64 | tr -d '\n')
+                sed "s|xxxxxxxxxxxxxxx|${AUTH}|g" \
+                  config.json > /kaniko/.docker/config.json
                     /kaniko/executor \
                      --context "$WORKSPACE" \
                      --dockerfile "$WORKSPACE/Dockerfile" \
                  --build-arg "REVISION=$REVISION" \
-                   --no-push
 '''
             }
         }
