@@ -24,12 +24,19 @@ pipeline {
             }
             steps {
                 sh '''
-            REVISION="${BRANCH_NAME}-${BUILD_NUMBER}"
-            /kaniko/executor \
-                --context "$WORKSPACE" \
-                --dockerfile "$WORKSPACE/Dockerfile" \
-                --no-push
-        '''
+                echo "Branch: $BRANCH_NAME"
+                echo "Build: $BUILD_NUMBER"
+
+                REVISION="${BRANCH_NAME}-${BUILD_NUMBER}"
+
+                echo "Jenkins revision: [$REVISION]"
+
+                    /kaniko/executor \
+                     --context "$WORKSPACE" \
+                     --dockerfile "$WORKSPACE/Dockerfile" \
+                 --build-arg "REVISION=$REVISION" \
+                   --no-push
+'''
             }
         }
 

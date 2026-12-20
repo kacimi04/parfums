@@ -6,7 +6,7 @@ COPY pom.xml ./
 COPY src ./src
 COPY mvnw ./
 COPY mvnw.cmd ./
-
+RUN echo "Docker revision: [${REVISION}]"
 RUN mvn  -DskipTests -Drevision="${REVISION}"  clean package
 
 # Runtime stage
