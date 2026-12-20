@@ -2,7 +2,7 @@ pipeline {
     agent none
 
     environment {
-        IMAGE_NAME = 'registry.gitlab.com/parfums'
+        IMAGE_NAME = 'registry.gitlab.com/kacimi04hamza/prfums'
         REVISION = "${env.BRANCH_NAME}-${env.BUILD_NUMBER}"
     }
 
@@ -67,6 +67,19 @@ pipeline {
             }
         }
 
-
+        stage('helm build') {
+            agent {
+                docker {
+                    image 'alpine/helm:3.14.4'
+                    args '--entrypoint= -u 0:0'
+                }
+            }
+            steps {
+                sh '''
+                    mkdir -p ./packages
+                    helm package ./kubernetes/parfums --version "$CHART_VERSION" --destination ./packages
+                '''
+            }
+        }
     }
 }
