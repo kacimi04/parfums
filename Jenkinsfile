@@ -2,42 +2,37 @@ pipeline {
     agent none
 
     environment {
-    IMAGE_NAME = 'registry.gitlab.com/kacimi04/parfums'
-    REVISION = "${env.BRANCH_NAME}-${env.BUILD_NUMBER}"
-}
+        IMAGE_NAME = 'registry.gitlab.com/parfums'
+        REVISION = "${env.BRANCH_NAME}-${env.BUILD_NUMBER}"
+    }
 
     stages {
-
-    stage('Build') {
-    agent {
-    docker {
-    image 'maven:3.9.9-eclipse-temurin-21'
-}
-}
-
-    steps {
-    echo "Building version: ${env.REVISION}"
-
-    sh '''
+        stage('Build') {
+            agent {
+                docker {
+                    image 'maven:3.9.9-eclipse-temurin-21'
+                }
+            }
+            steps {
+                echo "Building version: ${env.REVISION}"
+                sh '''
                     mvn -B clean package -Drevision="$REVISION"
                 '''
-}
-}
+            }
+        }
 
-    stage('Build Docker') {
-    agent {
-    docker {
-    image 'gcr.io/kaniko-project/executor:v1.19.2-debug'
-    args '--entrypoint= -u 0:0'
-}
-}
-
-    environment {
-    REGISTRY_CREDS = credentials('gitlab-registry')
-}
-
-    steps {
-    sh '''
+        stage('Build Docker') {
+            agent {
+                docker {
+                    image 'gcr.io/kaniko-project/executor:v1.19.2-debug'
+                    args '--entrypoint= -u 0:0'
+                }
+            }
+            environment {
+                REGISTRY_CREDS = credentials('gitlab-registry')
+            }
+            steps {
+                sh '''
                     echo "Branch: $BRANCH_NAME"
                     echo "Build: $BUILD_NUMBER"
                     echo "Revision: $REVISION"
@@ -69,15 +64,22 @@ pipeline {
                         --build-arg "REVISION=$REVISION" \
                         --destination "$IMAGE_NAME:$REVISION"
                 '''
-}
-}
+            }
+        }
 
-    stage('Deploy') {
-    agent any
+        stage('helm build') {
+            docker {
+                image 'alpine/helm:3.14.4'
+                args '--entrypoint= -u 0:0'
+            }
+            steps {
+              sh '''
+                    mkdir -p ./packages
+                    helm package ./kubernetes/parfums --version "$CHART_VERSION" --destination ./packages
+              '''
 
-    steps {
-    echo "Deploy ${env.IMAGE_NAME}:${env.REVISION}"
+
 }
-}
-}
+        }
+    }
 }
