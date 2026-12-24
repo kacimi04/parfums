@@ -106,7 +106,7 @@ pipeline {
             test -f "$chart_file"
 
             echo "Publishing: $chart_file"
-
+            echo "${CI_JOB_TOKEN_USR}:${CI_JOB_TOKEN_PSW}"
             HTTP_STATUS=$(curl --silent --show-error \
                 --request POST \
                 --user "${CI_JOB_TOKEN_USR}:${CI_JOB_TOKEN_PSW}" \
