@@ -126,29 +126,40 @@ pipeline {
             }
         }
 
-        stage('helm-deploy') {
-            agent {
-                docker {
-                    image 'alpine/helm:3.14.4'
-                    args '--entrypoint='
-                }
-            }
-            environment {
-                CI_JOB_TOKEN = credentials('gitlab-ci-token')
-                CI_API_V4_URL = 'https://gitlab.com/api/v4'
-                CI_PROJECT_ID = '90539902'
-                NAMESPACE = 'parfums-dev'
-                KUBECONFIG = credentials('KUBECONFIG')
-            }
-            steps {
-                sh '''
+    stage('helm-deploy') {
+    agent {
+    docker {
+    image 'alpine/helm:3.14.4'
+    args '--entrypoint='
+}
+}
+
+    environment {
+    CI_JOB_TOKEN = credentials('gitlab-ci-token')
+    CI_API_V4_URL = 'https://gitlab.com/api/v4'
+    CI_PROJECT_ID = '90539902'
+    NAMESPACE = 'parfums-dev'
+    KUBECONFIG = credentials('KUBECONFIG')
+}
+
+    steps {
+    sh '''
             set -eu
             set +x
+            umask 077
 
-            helm repo add parfums-repo \
+            HELM_TEMP=$(mktemp -d)
+
+            export HELM_CONFIG_HOME="$HELM_TEMP/config"
+            export HELM_CACHE_HOME="$HELM_TEMP/cache"
+            export HELM_DATA_HOME="$HELM_TEMP/data"
+
+            trap 'rm -rf "$HELM_TEMP"' EXIT
+
+            printf '%s' "$CI_JOB_TOKEN_PSW" | helm repo add parfums-repo \
                 "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/helm/stable" \
                 --username "$CI_JOB_TOKEN_USR" \
-                --password "$CI_JOB_TOKEN_PSW"
+                --password-stdin
 
             helm repo update
 
@@ -164,7 +175,7 @@ pipeline {
                 --wait \
                 --timeout 5m
         '''
-            }
-        }
+}
+}
     }
 }
