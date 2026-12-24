@@ -125,5 +125,26 @@ pipeline {
         '''
             }
         }
+
+        stage('helm-deploy') {
+            agent {
+                docker {
+                    image 'alpine/helm:3.14.4'
+                    args '--entrypoint='
+                }
+            }
+            environment {
+                CI_JOB_TOKEN = credentials('gitlab-ci-token')
+                CI_API_V4_URL = 'https://gitlab.com/api/v4'
+                CI_PROJECT_ID = '90539902'
+                NAMESPACE="parfums-dev"
+            }
+            steps {
+                helm repo add parfums - repo "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/helm/stable" --username "${CI_JOB_TOKEN_USR}" - ci - token --password "${CI_JOB_TOKEN_USR}"
+                helm repo update
+                helm repo list
+                helm upgrade--install parfums parfums - repo  parfums --version "$CHART_VERSION" --set - string image.tag = "$CHART_VERSION" --kubeconfig "$KUBECONFIG" --namespace "$NAMESPACE" --create - namespace --wait --timeout 5 m
+            }
+        }
     }
 }
