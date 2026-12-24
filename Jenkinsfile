@@ -85,21 +85,21 @@ pipeline {
         }
 
         stage('helm publish') {
-            agent {
+            agent
                 {
                     docker {
                         image 'curlimages/curl:8.10.1'
                     }
                 }
-            }
+
             environment {
-                REGISTRY_CREDS = credentials('gitlab-ci-token')
+    CI_JOB_TOKEN = credentials('gitlab-ci-token')
             }
             steps {
                 sh '''
                       chart_file=$(ls packages/*.tgz | head -n 1)
                       curl --fail --show-error --request POST \
-                      --user "gitlab-ci-token:${CI_JOB_TOKEN}" \
+                      --user "${CI_JOB_TOKEN_USR}:${CI_JOB_TOKEN_PSW}" \
                       --form "chart=@${chart_file}" \
                       "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/helm/api/stable/charts"
       '''
