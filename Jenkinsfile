@@ -138,7 +138,7 @@ pipeline {
                 CI_API_V4_URL = 'https://gitlab.com/api/v4'
                 CI_PROJECT_ID = '90539902'
                 NAMESPACE = 'parfums-dev'
-                KUBECONFIG = credentials('kubeconfig')
+                KUBECONFIG = credentials('KUBECONFIG')
             }
             steps {
                 sh '''
