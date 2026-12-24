@@ -88,20 +88,41 @@ pipeline {
             agent {
                 docker {
                     image 'curlimages/curl:8.10.1'
+                    args '--entrypoint='
                 }
             }
             environment {
                 CI_JOB_TOKEN = credentials('gitlab-ci-token')
-                CI_API_V4_URL='https://gitlab.com/api/v4'
+                CI_API_V4_URL = 'https://gitlab.com/api/v4'
+                CI_PROJECT_ID = 'kacimi04hamza%2Fprfums'
             }
             steps {
                 sh '''
-                      chart_file=$(ls packages/*.tgz | head -n 1)
-                      curl --fail --show-error --request POST \
-                      --user "${CI_JOB_TOKEN_USR}:${CI_JOB_TOKEN_PSW}" \
-                      --form "chart=@${chart_file}" \
-                      "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/helm/api/stable/charts"
-      '''
+            set -eu
+            set +x
+
+            chart_file="packages/parfums-${CHART_VERSION}.tgz"
+
+            test -f "$chart_file"
+
+            echo "Publishing: $chart_file"
+
+            HTTP_STATUS=$(curl --silent --show-error \
+                --request POST \
+                --user "${CI_JOB_TOKEN_USR}:${CI_JOB_TOKEN_PSW}" \
+                --form "chart=@${chart_file}" \
+                --output response.json \
+                --write-out '%{http_code}' \
+                "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/helm/api/stable/charts")
+
+            cat response.json
+            echo "HTTP Status: $HTTP_STATUS"
+
+            case "$HTTP_STATUS" in
+                2*) echo "Helm chart published successfully" ;;
+                *) exit 1 ;;
+            esac
+        '''
             }
         }
     }
