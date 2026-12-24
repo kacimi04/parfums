@@ -94,7 +94,7 @@ pipeline {
             environment {
                 CI_JOB_TOKEN = credentials('gitlab-ci-token')
                 CI_API_V4_URL = 'https://gitlab.com/api/v4'
-                CI_PROJECT_ID = 'kacimi04hamza%2Fprfums'
+                CI_PROJECT_ID = '90539902'
             }
             steps {
                 sh '''
