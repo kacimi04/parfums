@@ -85,15 +85,13 @@ pipeline {
         }
 
         stage('helm publish') {
-            agent
-                {
-                    docker {
-                        image 'curlimages/curl:8.10.1'
-                    }
+            agent {
+                docker {
+                    image 'curlimages/curl:8.10.1'
                 }
-
+            }
             environment {
-    CI_JOB_TOKEN = credentials('gitlab-ci-token')
+                CI_JOB_TOKEN = credentials('gitlab-ci-token')
             }
             steps {
                 sh '''
