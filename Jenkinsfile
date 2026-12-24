@@ -4,7 +4,7 @@ pipeline {
     environment {
         IMAGE_NAME = 'registry.gitlab.com/kacimi04hamza/prfums'
         REVISION = "${env.BRANCH_NAME}-${env.BUILD_NUMBER}"
-        CHART_VERSION="${env.BRANCH_NAME}-${env.BUILD_NUMBER}"
+        CHART_VERSION="${env.BRANCH_NAME}.${env.BUILD_NUMBER}"
     }
 
     stages {
@@ -81,6 +81,7 @@ pipeline {
                     mkdir -p ./packages
                     helm package ./kubernetes/parfums --version "$CHART_VERSION" --destination ./packages
                     ls ./packages
+                
                 '''
             }
         }
