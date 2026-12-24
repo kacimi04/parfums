@@ -92,6 +92,7 @@ pipeline {
             }
             environment {
                 CI_JOB_TOKEN = credentials('gitlab-ci-token')
+                CI_API_V4_URL='https://gitlab.com/api/v4'
             }
             steps {
                 sh '''
