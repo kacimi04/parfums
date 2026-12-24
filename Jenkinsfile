@@ -4,7 +4,7 @@ pipeline {
     environment {
         IMAGE_NAME = 'registry.gitlab.com/kacimi04hamza/prfums'
         REVISION = "${env.BRANCH_NAME}-${env.BUILD_NUMBER}"
-        CHART_VERSION="${env.BRANCH_NAME}.${env.BUILD_NUMBER}"
+        CHART_VERSION = "1.0.${env.BUILD_NUMBER}-${env.BRANCH_NAME}"
     }
 
     stages {
@@ -76,13 +76,33 @@ pipeline {
                 }
             }
             steps {
-
                 sh '''
                     mkdir -p ./packages
                     helm package ./kubernetes/parfums --version "$CHART_VERSION" --destination ./packages
                     ls ./packages
-                
                 '''
+            }
+        }
+
+        stage('helm publish') {
+            agent {
+                {
+                    docker {
+                        image 'curlimages/curl:8.10.1'
+                    }
+                }
+            }
+            environment {
+                REGISTRY_CREDS = credentials('gitlab-ci-token')
+            }
+            steps {
+                sh '''
+                      chart_file=$(ls packages/*.tgz | head -n 1)
+                      curl --fail --show-error --request POST \
+                      --user "gitlab-ci-token:${CI_JOB_TOKEN}" \
+                      --form "chart=@${chart_file}" \
+                      "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/helm/api/stable/charts"
+      '''
             }
         }
     }
