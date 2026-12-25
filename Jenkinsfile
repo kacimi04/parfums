@@ -171,6 +171,7 @@ pipeline {
                 --set-string image.tag="$REVISION" \
                 --kubeconfig "$KUBECONFIG" \
                 --namespace "$NAMESPACE" \
+                --kube-tls-server-name localhost  \
                 --create-namespace \
                 --wait \
                 --timeout 5m
